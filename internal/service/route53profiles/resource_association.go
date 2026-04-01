@@ -175,9 +175,15 @@ func (r *resourceAssociationResource) Read(ctx context.Context, req resource.Rea
 		return
 	}
 
+	priorResourceProperties := state.ResourceProperties
+
 	resp.Diagnostics.Append(flex.Flatten(ctx, out, &state)...)
 	if resp.Diagnostics.HasError() {
 		return
+	}
+
+	if state.ResourceProperties.IsNull() {
+		state.ResourceProperties = priorResourceProperties
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)

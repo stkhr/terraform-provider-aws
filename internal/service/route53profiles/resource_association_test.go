@@ -162,6 +162,48 @@ func TestAccRoute53ProfilesResourceAssociation_vpcEndpoint(t *testing.T) {
 	})
 }
 
+func TestAccRoute53ProfilesResourceAssociation_hostedZoneResourceProperties(t *testing.T) {
+	ctx := acctest.Context(t)
+	if testing.Short() {
+		t.Skip("skipping long-running test in short mode")
+	}
+
+	var resourceAssociation awstypes.ProfileResourceAssociation
+	rName := acctest.RandomWithPrefix(t, acctest.ResourcePrefix)
+	resourceName := "aws_route53profiles_resource_association.test"
+
+	acctest.ParallelTest(ctx, t, resource.TestCase{
+		PreCheck: func() {
+			acctest.PreCheck(ctx, t)
+		},
+		ErrorCheck:               acctest.ErrorCheck(t, names.Route53ProfilesServiceID),
+		ProtoV5ProviderFactories: acctest.ProtoV5ProviderFactories,
+		CheckDestroy:             testAccCheckResourceAssociationDestroy(ctx, t),
+		Steps: []resource.TestStep{
+			{
+				Config: testAccResourceAssociationConfig_hostedZoneResourceProperties(rName),
+				Check: resource.ComposeTestCheckFunc(
+					testAccCheckResourceAssociationExists(ctx, t, resourceName, &resourceAssociation),
+					resource.TestCheckResourceAttr(resourceName, "resource_properties", `{"domainName":"test.com."}`),
+				),
+			},
+			{
+				// Verify resource_properties is preserved across plan/apply cycles.
+				// Without the fix, GetProfileResourceAssociation returns null for resource_properties
+				// on HOSTED_ZONE type associations, causing a non-empty plan.
+				Config:   testAccResourceAssociationConfig_hostedZoneResourceProperties(rName),
+				PlanOnly: true,
+			},
+			{
+				ResourceName:            resourceName,
+				ImportState:             true,
+				ImportStateVerify:       true,
+				ImportStateVerifyIgnore: []string{"resource_properties"},
+			},
+		},
+	})
+}
+
 func TestAccRoute53ProfilesResourceAssociation_disappears(t *testing.T) {
 	ctx := acctest.Context(t)
 	if testing.Short() {
@@ -293,6 +335,33 @@ resource "aws_route53profiles_resource_association" "test" {
   name         = %[1]q
   profile_id   = aws_route53profiles_profile.test.id
   resource_arn = aws_route53_zone.test.arn
+}
+`, rName)
+}
+
+func testAccResourceAssociationConfig_hostedZoneResourceProperties(rName string) string {
+	return fmt.Sprintf(`
+resource "aws_route53profiles_profile" "test" {
+  name = %[1]q
+}
+
+resource "aws_vpc" "test" {
+  cidr_block = "10.0.0.0/16"
+}
+
+resource "aws_route53_zone" "test" {
+  name = "test.com"
+
+  vpc {
+    vpc_id = aws_vpc.test.id
+  }
+}
+
+resource "aws_route53profiles_resource_association" "test" {
+  name                = %[1]q
+  profile_id          = aws_route53profiles_profile.test.id
+  resource_arn        = aws_route53_zone.test.arn
+  resource_properties = jsonencode({ domainName = "test.com." })
 }
 `, rName)
 }
